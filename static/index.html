@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Road damage map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>body{margin:0;font:16px sans-serif;background:#eef0f1;color:#22262a}header,section{padding:12px 16px}header{background:#22262a;color:#fff;border-bottom:4px solid #ffd400}a{color:#ffd400}#map{height:65vh}canvas,.leaflet-popup img{max-width:100%}</style>
+<header><b>Road damage map</b> <span id="count"></span> · <a href="/phone">Open phone scanner</a></header>
+<div id="map"></div>
+<section><h3>Check a photo</h3><input type="file" id="file" accept="image/*"><p id="msg"></p><canvas id="out" width="0" height="0"></canvas></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/common.js"></script>
+<script>
+const map = L.map("map").setView([21.1458, 79.0882], 13), shown = new Set();
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "© OpenStreetMap contributors"}).addTo(map);
+async function poll() {
+  try {
+    const list = await (await fetch("/reports")).json();
+    for (const r of list) {
+      if (shown.has(r.id)) continue;
+      shown.add(r.id);
+      L.circleMarker([r.lat, r.lon], {radius: 9, color: r.severity === "severe" ? "#d00" : r.severity === "moderate" ? "#f70" : "#b90"}).addTo(map)
+        .bindPopup(`<img src="/photos/${r.photo}" width="260"><br><b>${r.type}</b>, ${r.severity}<br>${new Date(r.ts * 1000).toLocaleString()}<br>${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}`);
+      map.setView([r.lat, r.lon], 18);
+    }
+    count.textContent = `${shown.size} reports`;
+  } finally { setTimeout(poll, 1500); }
+}
+poll();
+file.onchange = async () => {
+  const pic = file.files[0]; if (!pic) return;
+  const f = new FormData(); f.append("image", pic);
+  msg.textContent = "Checking…";
+  const res = await fetch("/predict", {method: "POST", body: f});
+  if (!res.ok) return msg.textContent = "Could not read that image. Try a JPG or PNG.";
+  const j = await res.json(), img = await createImageBitmap(pic), ctx = out.getContext("2d");
+  out.width = img.width; out.height = img.height; ctx.drawImage(img, 0, 0);
+  drawDetections(ctx, j.detections, img.width, img.height);
+  msg.textContent = `${j.detections.length} found`;
+};
+</script>
