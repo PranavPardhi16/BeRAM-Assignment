@@ -9,7 +9,7 @@
 <script src="/common.js"></script>
 <script>
 const map = L.map("map").setView([21.1458, 79.0882], 13), shown = new Set();
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "© OpenStreetMap contributors"}).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {referrerPolicy: "strict-origin-when-cross-origin", attribution: "© OpenStreetMap contributors"}).addTo(map);
 async function poll() {
   try {
     const list = await (await fetch("/reports")).json();
