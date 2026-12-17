@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Road scanner</title>
+<style>body{margin:0;background:#22262a;color:#fff;font:16px sans-serif;text-align:center}canvas{width:100%;max-height:80vh;object-fit:contain}button{font:bold 18px sans-serif;padding:12px 28px;background:#ffd400;border:0;border-radius:6px}</style>
+<canvas id="view"></canvas><p id="status">Press start and allow camera and location.</p><button id="go">Start scanning</button>
+<script src="/common.js"></script>
+<script>
+const video = document.createElement("video"), ctx = view.getContext("2d"), grab = document.createElement("canvas");
+const client = Math.random().toString(36).slice(2);
+let pos = null, dets = [];
+video.playsInline = video.muted = true;
+go.onclick = async () => {
+  go.hidden = true;
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment", width: {ideal: 640}}});
+    await video.play();
+  } catch (e) { status.textContent = "Camera blocked. Allow it and reload."; return; }
+  navigator.geolocation.watchPosition(p => pos = p.coords, () => status.textContent = "Turn on location.", {enableHighAccuracy: true});
+  navigator.wakeLock?.request("screen").catch(() => {});
+  draw(); send();
+};
+function draw() {
+  view.width = video.videoWidth; view.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0); drawDetections(ctx, dets, view.width, view.height);
+  requestAnimationFrame(draw);
+}
+async function send() {
+  const t = performance.now();
+  grab.width = video.videoWidth; grab.height = video.videoHeight;
+  grab.getContext("2d").drawImage(video, 0, 0);
+  const f = new FormData();
+  f.append("image", await new Promise(r => grab.toBlob(r, "image/jpeg", 0.7)), "f.jpg");
+  f.append("live", "true"); f.append("client", client);
+  if (pos) { f.append("lat", pos.latitude); f.append("lon", pos.longitude); }
+  try {
+    const res = await fetch("/predict", {method: "POST", body: f, signal: AbortSignal.timeout(5000)});
+    if (!res.ok) throw 0;
+    const j = await res.json(); dets = j.detections;
+    status.textContent = `${(1000 / (performance.now() - t)).toFixed(1)} FPS, GPS ${pos ? "±" + pos.accuracy.toFixed(0) + " m" : "waiting"}${j.reported.length ? ", reported " + j.reported : ""}`;
+  } catch (e) { dets = []; status.textContent = "Server not reachable, retrying."; await new Promise(r => setTimeout(r, 1000)); }
+  send();
+}
+</script>
