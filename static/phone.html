@@ -7,6 +7,7 @@
 const video = document.createElement("video"), ctx = view.getContext("2d"), grab = document.createElement("canvas");
 const client = Math.random().toString(36).slice(2);
 let pos = null, dets = [];
+const status = document.getElementById("status");
 video.playsInline = video.muted = true;
 go.onclick = async () => {
   go.hidden = true;
@@ -25,8 +26,9 @@ function draw() {
 }
 async function send() {
   const t = performance.now();
-  grab.width = video.videoWidth; grab.height = video.videoHeight;
-  grab.getContext("2d").drawImage(video, 0, 0);
+  const s = Math.min(1, 416 / Math.max(video.videoWidth, video.videoHeight));
+  grab.width = video.videoWidth * s; grab.height = video.videoHeight * s;
+  grab.getContext("2d").drawImage(video, 0, 0, grab.width, grab.height);
   const f = new FormData();
   f.append("image", await new Promise(r => grab.toBlob(r, "image/jpeg", 0.7)), "f.jpg");
   f.append("live", "true"); f.append("client", client);
